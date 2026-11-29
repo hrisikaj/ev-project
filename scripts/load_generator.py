@@ -28,6 +28,9 @@ import hashlib
 import json
 from pathlib import Path
 import pandas as pd
+import csv
+import uuid
+from datetime import datetime, timezone
 
 
 SITE_TO_CITY = {
@@ -43,6 +46,19 @@ CITY_API_URLS = {
     "city2": "http://localhost:8002",
     "city3": "http://localhost:8003",
 }
+
+OUTCOME_COLUMNS = [
+    "run_id",
+    "method",
+    "scenario",
+    "request_time",
+    "home_city",
+    "served_city",
+    "port_id",
+    "status",
+    "reject_reason",
+    "during_fault",
+]
 
 REQUIRED_COLUMNS = [
     "_id",
@@ -152,7 +168,24 @@ def validate_request(request):
 
     return True
 
+def write_outcomes(rows, output_path):
+    """
+    Writes reservation outcomes to a CSV file.
+    """
 
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with output_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(
+            file,
+            fieldnames=OUTCOME_COLUMNS
+        )
+
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print(f"\nOutcome CSV saved to: {output_path}")
 
 def load_workload(csv_path):
     """
@@ -222,7 +255,6 @@ def generate_requests(df):
 def submit_request(request):
     """
     Sends a reservation request to its home city API.
-
     The API endpoint is assumed to be POST /reserve.
     """
 
@@ -238,9 +270,14 @@ def submit_request(request):
         timeout=10.0
     )
 
-    response.raise_for_status()
+    try:
+        result = response.json()
+    except Exception:
+        result = {
+            "message": response.text
+        }
 
-    return response.json()
+    return result, response.status_code
 
 
 def main():
@@ -268,6 +305,35 @@ def main():
         help="Submit requests to the city APIs."
     )
 
+    parser.add_argument(
+        "--method",
+        default="unknown",
+        help="Distributed method being tested."
+    )
+
+    parser.add_argument(
+        "--scenario",
+        default="normal",
+        help="Test scenario: normal, crash, or partition."
+    )
+
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="Unique identifier for this run."
+    )
+
+    parser.add_argument(
+        "--output",
+        default="results/outcomes.csv",
+        help="Path for the request outcome CSV."
+    )
+
+    parser.add_argument(
+        "--during-fault",
+        action="store_true",
+        help="Mark all requests in this run as occurring during a fault."
+    )
     args = parser.parse_args()
 
     # Load CSV
@@ -300,31 +366,110 @@ def main():
 
         successful = 0
         failed = 0
+        outcomes = []
+
+        run_id = args.run_id or str(uuid.uuid4())
 
         for request in requests:
 
+            request_time = datetime.now(timezone.utc).isoformat()
             try:
-                result = submit_request(request)
+                result,http_status = submit_request(request)
+
+                if not isinstance(result, dict):
+                    result = {}
+
+                status = str(
+                    result.get("status", "")
+                ).lower()
+
+                accepted = (
+                    result.get("accepted") is True
+                    or status in ("accepted", "success", "reserved")
+                )
+
+                # If the API doesn't explicitly return accepted,
+                # use the HTTP response as a fallback.
+                if "accepted" not in result and not status:
+                    accepted = 200 <= http_status < 300
+
+                if accepted:
+                    outcome_status = "accepted"
+                    reject_reason = ""
+                    successful += 1
+                else:
+                    outcome_status = "rejected"
+                    reject_reason = (
+                        result.get("reject_reason")
+                        or result.get("reason")
+                        or result.get("message")
+                        or f"HTTP {http_status}"
+                    )
+                    failed += 1
+
+                outcome = {
+                    "run_id": run_id,
+                    "method": args.method,
+                    "scenario": args.scenario,
+                    "request_time": request_time,
+                    "home_city": request["home_city"],
+                    "served_city": (
+                        result.get("served_city")
+                        or result.get("city")
+                        or request["home_city"]
+                        if accepted
+                        else ""
+                    ),
+                    "port_id": (
+                        result.get("port_id")
+                        or request.get("port_id")
+                        if accepted
+                        else ""
+                    ),
+                    "status": outcome_status,
+                    "reject_reason": reject_reason,
+                    "during_fault": args.during_fault,
+                }
+
+                outcomes.append(outcome)
 
                 print(
                     f"{request['req_id']}: "
-                    f"{result.get('status', 'unknown')}"
+                    f"{outcome_status}"
                 )
 
-                successful += 1
-
             except Exception as error:
+
+                failed += 1
+
+                outcomes.append({
+                    "run_id": run_id,
+                    "method": args.method,
+                    "scenario": args.scenario,
+                    "request_time": request_time,
+                    "home_city": request["home_city"],
+                    "served_city": "",
+                    "port_id": "",
+                    "status": "rejected",
+                    "reject_reason": str(error),
+                    "during_fault": args.during_fault,
+                })
 
                 print(
                     f"{request['req_id']}: ERROR - {error}"
                 )
 
-                failed += 1
+        write_outcomes(
+            outcomes,
+            args.output
+        )
 
         print("\nAPI Submission Summary")
         print("----------------------")
         print(f"Successful: {successful}")
         print(f"Failed:     {failed}")
+        print(f"Total:    {len(outcomes)}")
+        print(f"Run ID:   {run_id}")
 
 
 if __name__ == "__main__":
