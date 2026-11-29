@@ -18,3 +18,37 @@ How to rebuild:
 
 4. Seed ports: python scripts/seed_data.py (run from the project root, safe to re-run)
    city1 gets 310 ports (55 real Caltech ACN stations + 255 synthetic), city2 gets 200 and city3 gets 112 (all synthetic). Synthetic lots and ports have ids starting with `syn-`.
+
+## Load Testing and Failure Scenarios
+
+### Load Generator
+
+The load generator replays reservation requests from the generated ACN dataset against the city APIs using a compressed timeline. Requests are sent to the city servers based on their assigned city, and the results are recorded in an outcome CSV for analysis.
+
+Run the load generator from the project root:
+
+```bash
+python3 scripts/load_generator.py
+```
+
+
+### Scenario Runner
+
+The scenario runner executes predefined load-testing scenarios against the three city APIs. It coordinates the load generator and failure injector to test reservation behavior under different operating conditions.
+
+Run the scenario runner from the project root:
+
+```bash
+python3 scripts/scenario_runner.py
+```
+
+### Failure Injector
+
+The failure injector simulates failures in individual city servers during load testing.
+
+Supported failure scenarios:
+
+- **Crash:** Stops the selected city node, removes its local database store, and restarts the node to simulate a node failure and data loss.
+- **Partition:** Simulates a network partition by preventing the selected city from communicating normally with the other city servers.
+
+The failure injector is used by the scenario runner to evaluate reservation availability, fault tolerance, and system behavior during failures.
