@@ -41,10 +41,31 @@ Each city has its own FastAPI server (app/main.py) that talks only to its own da
 
 Settings (env vars, all optional): LENDING (off/on, default off), LEND_BATCH (ports per loan, default 5), MAX_REDIRECTS (default 1). Redirect order is set in NEIGHBORS in app/main.py: city1 -> city2, city2 -> city1, city3 -> city1.
 
+## Load Testing and Failure Scenarios
+
+### Load Generator
+The load generator replays reservation requests from the generated ACN dataset against the city APIs using a compressed timeline. Requests are sent to the city servers based on their assigned city, and the results are recorded in an outcome CSV for analysis.
+Run the load generator from the project root:
+```bash
+python3 scripts/load_generator.py
+```
+
+### Scenario Runner
+The scenario runner executes predefined load-testing scenarios against the three city APIs. It coordinates the load generator and failure injector to test reservation behavior under different operating conditions.
+Run the scenario runner from the project root:
+```bash
+python3 scripts/scenario_runner.py
+```
+
+### Failure Injector
+The failure injector simulates failures in individual city servers during load testing.
+Supported failure scenarios:
+- **Crash:** Stops the selected city node, removes its local database store, and restarts the node to simulate a node failure and data loss.
+- **Partition:** Simulates a network partition by preventing the selected city from communicating normally with the other city servers.
+The failure injector is used by the scenario runner to evaluate reservation availability, fault tolerance, and system behavior during failures.
+
 ## Tests
-
 Both tests delete all reservations and requests first, so only run them on test data.
-
 - Double-booking test (no servers needed, only city3's database): `python -m scripts.test_concur`. It fires 400 simultaneous requests at city3's 112 ports for the same hour. Pass = 112 accepted, 0 double bookings.
 - Lending test (all three servers running with LENDING=on): `python -m scripts.test_lending`. It fills city1, sends 200 simultaneous requests, and checks all three databases for double bookings. Pass = 0 double bookings.
 
