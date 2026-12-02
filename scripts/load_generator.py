@@ -34,9 +34,9 @@ from datetime import datetime, timezone
 
 
 SITE_TO_CITY = {
-    "0001": "city1",
-    "0002": "city2",
-    "0003": "city3"
+    "1": "city1",
+    "2": "city2",
+    "3": "city3"
 }
 
 
