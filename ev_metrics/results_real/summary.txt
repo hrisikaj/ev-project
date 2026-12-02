@@ -1,15 +1,15 @@
 EV Charging Port Management - evaluation summary
 input: /home/budayaku/ev-project-run/ev_metrics/real_data/outcomes.csv
 
-scenario  method  requests acceptance_rate  overflow_requests   OAR   SRR  fault_requests   AuF  lost_in_crash  D authority_viol correctness
-  normal  static      3000           17.0%               2690  7.4% 83.0%               0   n/a              0  0           None        PASS
-  normal dynamic      3000           20.7%               2690 11.6%  0.0%               0   n/a              0  0           None        PASS
-   crash  static      3000           10.3%               2690  0.0% 89.7%            3000 10.3%              0  0           None        PASS
-   crash dynamic      3000           14.1%               2690  4.2% 85.9%            3000 14.1%              0  0           None        PASS
+scenario  method  requests acceptance_rate  overflow_requests  OAR   SRR  fault_requests  AuF  lost_in_crash  D authority_viol correctness
+  normal  static     10000            6.2%               9430 0.6%  1.7%               0  n/a              0  0           None        PASS
+  normal dynamic     10000            6.2%               9452 0.8%  0.0%               0  n/a              0  0           None        PASS
+   crash  static     10000            4.2%               7073 0.0% 95.8%           10000 4.2%              0  0           None        PASS
+   crash dynamic     10000            4.2%               7104 0.4% 95.8%           10000 4.2%              0  0           None        PASS
 
 Takeaways
-  OAR: Normal run: dynamic escrow absorbed 11.6% of overflow requests vs 7.4% for static (+4.2 points), because borrowed rights reach cities a single redirect cannot.
-  SRR: Normal run: static escrow turned away 83.0% of all drivers while a port was free somewhere, dynamic escrow 0.0% (83.0 points less wasted capacity).
-  AuF: During the node crash, dynamic escrow served 14.1% of requests vs 10.3% for static (+3.7 points).
+  OAR: Normal run: dynamic escrow absorbed 0.8% of overflow requests vs 0.6% for static (+0.2 points), because borrowed rights reach cities a single redirect cannot.
+  SRR: Normal run: static escrow turned away 1.7% of all drivers while a port was free somewhere, dynamic escrow 0.0% (1.7 points less wasted capacity).
+  AuF: During the node crash, dynamic escrow served 4.2% of requests vs 4.2% for static (+0.0 points).
 
 Correctness: PASS - no double bookings in any run. (One-booking-city-per-port check skipped: the system does not log when ports change city.)
