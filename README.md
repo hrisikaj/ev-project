@@ -86,7 +86,7 @@ Validate the synthetic workload against real ACN-Data (two-sample KS on arrival 
 python3 data_cleansing/ks.py \
   --real data/acn_2018.json --synthetic data/acn_synthetic.csv --max-d 0.30
 ```
-Writes `results/ks_validation/ks_validation.csv` and ECDF plots. Requires `scipy`, `pandas` and `matplotlib` (add them to `requirements.txt`). Pass additional real-year files after `--real` to cover the full date range.
+Writes `results/ks_validation/ks_validation.csv` and ECDF plots.
 
 Start the three API servers with static lending disabled, one command in each terminal:
 ```bash
