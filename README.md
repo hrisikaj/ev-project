@@ -41,21 +41,88 @@ Each city has its own FastAPI server (app/main.py) that talks only to its own da
 
 Settings (env vars, all optional): LENDING (off/on, default off), LEND_BATCH (ports per loan, default 5), MAX_REDIRECTS (default 1). Redirect order is set in NEIGHBORS in app/main.py: city1 -> city2, city2 -> city1, city3 -> city1.
 
+Make sure to keep servers running for the workload generator.
+
 ## Load Testing and Failure Scenarios
 
 ### Load Generator
 The load generator replays reservation requests from the generated ACN dataset against the city APIs using a compressed timeline. Requests are sent to the city servers based on their assigned city, and the results are recorded in an outcome CSV for analysis.
-Run the load generator from the project root:
+
+Generate a compatible workload CSV from the project root:
 ```bash
-python3 scripts/load_generator.py
+python3 scripts/workload_generator.py --count 100 --output data/acn_synthetic.csv
+```
+Preview generated requests:
+```bash
+python3 scripts/load_generator.py --csv data/acn_synthetic.csv --limit 5
+```
+To submit all generated requests, make sure your city API servers are still running:
+```bash
+python3 scripts/load_generator.py --csv data/acn_synthetic.csv --send
 ```
 
 ### Scenario Runner
 The scenario runner executes predefined load-testing scenarios against the three city APIs. It coordinates the load generator and failure injector to test reservation behavior under different operating conditions.
-Run the scenario runner from the project root:
+With the city API servers running and a workload CSV generated as described above, run the scenario runner from the project root. Choose `static` or `dynamic` for `--method`:
+
 ```bash
-python3 scripts/scenario_runner.py
+python3 scripts/scenario_runner.py --method static --csv data/acn_synthetic.csv
 ```
+
+### Running EV Metrics
+
+
+
+The commands below generate a 100-session workload, collect normal-run outcomes for both methods, convert them, and prepare the metrics notebook. Run the database setup and port seeding steps above first.
+
+Note: The goal here is to generate and save one outcome CSV per method/scenario. The APIs must be running, and their `LENDING` setting should match the method being tested (`off` for static, `on` for dynamic). Use a unique `--output` path for every run.
+
+Generate the workload CSV:
+```bash
+python3 scripts/workload_generator.py --count 100 --output data/acn_synthetic.csv
+```
+Validate the synthetic workload against real ACN-Data (two-sample KS on arrival time of day and session duration). Compare the same workload CSV that will be sent to both methods:
+```bash
+python3 data_cleansing/ks.py \
+  --real data/acn_2018.json --synthetic data/acn_synthetic.csv --max-d 0.30
+```
+Writes `results/ks_validation/ks_validation.csv` and ECDF plots. Requires `scipy`, `pandas` and `matplotlib` (add them to `requirements.txt`). Pass additional real-year files after `--real` to cover the full date range.
+
+Start the three API servers with static lending disabled, one command in each terminal:
+```bash
+LENDING=off CITY=city1 uvicorn app.main:app --port 8001
+LENDING=off CITY=city2 uvicorn app.main:app --port 8002
+LENDING=off CITY=city3 uvicorn app.main:app --port 8003
+```
+
+In another terminal, collect static-method outcomes:
+```bash
+python3 scripts/load_generator.py --csv data/acn_synthetic.csv --send \
+  --method static --scenario normal --output results/static_normal.csv
+```
+
+Stop the three API servers with Ctrl+C. Restart them with dynamic lending enabled, one command in each terminal:
+```bash
+LENDING=on CITY=city1 uvicorn app.main:app --port 8001
+LENDING=on CITY=city2 uvicorn app.main:app --port 8002
+LENDING=on CITY=city3 uvicorn app.main:app --port 8003
+```
+
+In another terminal, collect dynamic-method outcomes:
+```bash
+python3 scripts/load_generator.py --csv data/acn_synthetic.csv --send \
+  --method dynamic --scenario normal --output results/dynamic_normal.csv
+```
+
+Convert both outcome CSVs into the notebook's input format:
+```bash
+python3 ev_metrics/convert_outcomes.py \
+  results/static_normal.csv results/dynamic_normal.csv \
+  --out ev_metrics/real_data
+```
+The converter writes `outcomes.csv` and `ports.csv` to `ev_metrics/real_data`. Open `ev_metrics/ev_metrics.ipynb` in VS Code and select **Run All**; keep `USE_REAL_DATA = True`.
+
+Use unique `--output` paths for additional runs so they don't overwrite prior outcomes. The scenario runner currently writes every run to the same default `results/outcomes.csv`, so use the load-generator commands above when collecting multiple files for ev-metrics.
 
 ### Failure Injector
 The failure injector simulates failures in individual city servers during load testing.

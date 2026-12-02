@@ -183,8 +183,7 @@ def main():
         print(f"{row['scenario']:10} return_code={row['return_code']} "
               f"duration={row['duration_seconds']}s")
     print(f"\nSummary CSV: {summary}")
-    print("Per-request outcome CSVs are not produced by the current load_generator.py.")
-
+    print("Per-request outcomes are written to results/outcomes.csv, which is overwritten after each scenario.")
 
 if __name__ == "__main__":
     main()
