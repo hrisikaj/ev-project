@@ -1,0 +1,3 @@
+method,scenario,return_code,duration_seconds,log_file,started_at_utc
+static,normal,0,10.761,/home/hjagdeep/ev-project/results/scenarios/static_normal_20261202T001914Z.log,20261202T001914Z
+static,partition,0,12.21,/home/hjagdeep/ev-project/results/scenarios/static_partition_20261202T001925Z.log,20261202T001925Z
