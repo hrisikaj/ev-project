@@ -20,6 +20,72 @@ from datetime import date, datetime, time, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from collections import Counter
+
+
+CITY_DISTRIBUTION = {
+    "city1": 0.60,
+    "city2": 0.25,
+    "city3": 0.15
+}
+
+# Actual port inventory across the three cities.
+CITY_PORT_COUNTS = {
+    "city1": 310,
+    "city2": 200,
+    "city3": 112
+}
+
+# Unique site IDs for routing requests to the correct city.
+CITY_SITE_IDS = {
+    "city1": "0001",
+    "city2": "0002",
+    "city3": "0003"
+}
+
+CITY_CLUSTER_IDS = {
+    "city1": "0039",
+    "city2": "0040",
+    "city3": "0041"
+}
+
+CITY_STATIONS = {}
+
+for city in CITY_DISTRIBUTION:
+    site_id = CITY_SITE_IDS[city]
+    cluster_id = CITY_CLUSTER_IDS[city]
+    port_count = CITY_PORT_COUNTS[city]
+
+    stations = {}
+
+    for port_number in range(1, port_count + 1):
+        station_number = ((port_number - 1) // 40) + 1
+
+        station_id = (
+            f"{site_id[-1]}-"
+            f"{int(cluster_id)}-"
+            f"{70 + station_number}-"
+            f"{300 + port_number}"
+        )
+
+        space_id = f"CA-{600 + port_number}"
+
+        stations[port_number] = {
+            "stationID": station_id,
+            "spaceID": space_id
+        }
+
+    CITY_STATIONS[city] = stations
+
+PORTS_PER_STATION = 40
+
+CITY_PORTS = {
+    city: [
+        f"{city}-port-{i:03d}"
+        for i in range(1, count + 1)
+    ]
+    for city, count in CITY_PORT_COUNTS.items()
+}
 
 FIELDS = [
     "_id",
@@ -40,24 +106,7 @@ FIELDS = [
 # These fields only had one value in the dataset, so we can hard-code them.
 LA = ZoneInfo("America/Los_Angeles")
 UTC = timezone.utc
-SITE_ID = "0002"
-CLUSTER_ID = "0039"
 TZ_NAME = "America/Los_Angeles"
-
-# stationID -> spaceID, in the ACN formats
-STATIONS = {
-    "2-39-78-362": "CA-496", "2-39-95-27": "CA-319", "2-39-79-380": "CA-489",
-    "2-39-79-379": "CA-327", "2-39-79-381": "CA-490", "2-39-139-28": "CA-303",
-    "2-39-91-441": "CA-499", "2-39-79-377": "CA-325", "2-39-79-382": "CA-491",
-    "2-39-78-366": "CA-323", "2-39-91-437": "CA-317", "2-39-78-361": "CA-493",
-    "2-39-78-360": "CA-322", "2-39-125-21": "CA-311", "2-39-78-365": "CA-321",
-    "2-39-138-29": "CA-304", "2-39-130-31": "CA-306", "2-39-138-566": "CA-512",
-    "2-39-79-378": "CA-326", "2-39-127-19": "CA-309", "2-39-123-23": "CA-313",
-    "2-39-79-376": "CA-324", "2-39-131-30": "CA-305", "2-39-126-20": "CA-310",
-    "2-39-79-383": "CA-492", "2-39-78-367": "CA-494", "2-39-90-440": "CA-500",
-    "2-39-81-4550": "11900388", "2-39-83-386": "CA-212", "2-39-89-25": "CA-315",
-    "2-39-129-17": "CA-307",
-}
 
 N_USERS = 300
 USER_ID_MAX = 10500
@@ -140,8 +189,29 @@ def make_user_inputs(user_id, wh_per_mile, kwh, connected, disconnected):
         entries.insert(0, make_entry(user_id, 20, 400, first, default_departure))
     return entries
 
+def assign_city():
+    """
+    Randomly assign a session to a city based on
+    the configured workload distribution.
+    """
+    return random.choices(
+        population=list(CITY_DISTRIBUTION.keys()),
+        weights=list(CITY_DISTRIBUTION.values()),
+        k=1
+    )[0]
 
 def make_session(start, end, users, user_wh, counter):
+    # Assign the session to one of the three cities.
+    city = assign_city()
+
+    port_number = random.randint(1, CITY_PORT_COUNTS[city])
+
+    station_info = CITY_STATIONS[city][port_number]
+
+    station = station_info["stationID"]
+    space_id = station_info["spaceID"]
+
+    station = f"{city}-station-{station_number:02d}"
     connected, hour = random_connection_time(start, end)
     kwh = random_kwh()
 
@@ -160,7 +230,6 @@ def make_session(start, end, users, user_wh, counter):
     if random.random() >= P_MISSING_DONE:
         done = fmt_time(connected + timedelta(hours=charge_hours))
 
-    station = random.choice(list(STATIONS))
     object_id = f"{int(disconnected.timestamp()):08x}f9af8b{random.randrange(0x10000):04x}{counter:06x}"
 
     return {
@@ -168,9 +237,9 @@ def make_session(start, end, users, user_wh, counter):
         "userInputs": user_inputs,
         "sessionID": f"{station.replace('-', '_')}_{connected.strftime('%Y-%m-%d %H:%M:%S.%f')}",
         "stationID": station,
-        "spaceID": STATIONS[station],
-        "siteID": SITE_ID,
-        "clusterID": CLUSTER_ID,
+        "spaceID": space_id,
+        "siteID": CITY_SITE_IDS[city],
+        "clusterID": CITY_CLUSTER_IDS[city],
         "connectionTime": fmt_time(connected),
         "disconnectTime": fmt_time(disconnected),
         "kWhDelivered": f"{kwh:.3f}",
@@ -199,6 +268,27 @@ def main():
         counter = (counter + 1) % 0x1000000
         rows.append(make_session(args.start, args.end, users, user_wh, counter))
     rows.sort(key=lambda row: row["connectionTime"])
+
+     # Display workload distribution by city.
+    city_counts = Counter(row["siteID"] for row in rows)
+    
+    print("\nWorkload distribution:")
+
+    for city, site_id in CITY_SITE_IDS.items():
+        count = city_counts[site_id]
+        percentage = (
+            count / len(rows) * 100
+            if rows else 0
+        )
+
+        print(
+            f"{city}: {count:,} sessions "
+            f"({percentage:.2f}%)"
+        )
+
+    print("\nPort inventory:")
+    for city, ports in CITY_PORTS.items():
+        print(f"{city}: {len(ports)} ports")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="", encoding="utf-8") as f:
