@@ -1,5 +1,5 @@
 run_id,scenario,method,requests,accepted,acceptance_rate,overflow_requests,overflow_accepted,OAR,stranded_rejections,SRR,fault_requests,fault_accepted,AuF,reservations_lost_in_crash,latency_p50_ms,latency_p95_ms,double_bookings_D,authority_violations,correctness
-static-normal,normal,static,3000,510,0.17,2690,200,0.07434944237918216,2490,0.83,0,0,,0,,,0,,PASS
-dynamic-normal,normal,dynamic,3000,622,0.20733333333333334,2690,312,0.11598513011152416,0,0.0,0,0,,0,,,0,,PASS
-static-crash,crash,static,3000,310,0.10333333333333333,2690,0,0.0,2690,0.8966666666666666,3000,310,0.10333333333333333,0,,,0,,PASS
-dynamic-crash,crash,dynamic,3000,422,0.14066666666666666,2690,112,0.041635687732342004,2578,0.8593333333333333,3000,422,0.14066666666666666,0,,,0,,PASS
+static-normal,normal,static,10000,622,0.0622,9430,52,0.005514316012725344,173,0.0173,0,0,,0,,,0,,PASS
+dynamic-normal,normal,dynamic,10000,622,0.0622,9452,75,0.007934828607702074,1,0.0001,0,0,,0,,,0,,PASS
+static-crash,crash,static,10000,422,0.0422,7073,0,0.0,9578,0.9578,10000,422,0.0422,0,,,0,,PASS
+dynamic-crash,crash,dynamic,10000,422,0.0422,7104,31,0.004363738738738738,9578,0.9578,10000,422,0.0422,0,,,0,,PASS
