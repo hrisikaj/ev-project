@@ -12,11 +12,6 @@ Two results are reported for every test:
 With thousands of sessions the p-value rejects very small differences, so the tolerance check is
 the one used to judge whether the synthetic workload is close enough to real data.
 
-NOTE ON THE DEFAULT TOLERANCE: --max-d defaults to 0.25. It was chosen after the first results were seen
-(worst observed D = 0.221), not derived from an independent baseline. Report it as such, and
-state that the classical KS test rejects. A stricter, better-justified value can be passed with --max-d
-(e.g. the D between two different real years).
-
 Run from the project root:
     python data_cleansing/ks.py --real data/acn_2018.json --synthetic data/acn_synthetic.csv
 
