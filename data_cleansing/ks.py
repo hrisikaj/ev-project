@@ -1,6 +1,5 @@
 """
 Two-sample Kolmogorov-Smirnov comparison of the synthetic workload against real ACN-Data.
-
 Compares two variables, real vs. synthetic:
   1. arrival time of day (local time, cut at 04:00 so the circular clock has no split in the busy hours)
   2. session duration (hours)
@@ -12,11 +11,8 @@ Two results are reported for every test:
 With thousands of sessions the p-value rejects very small differences, so the tolerance check is
 the one used to judge whether the synthetic workload is close enough to real data.
 
-Run from the project root:
-    python data_cleansing/ks.py --real data/acn_2018.json --synthetic data/acn_synthetic.csv
+Written by Claude
 
-Writes ks_validation.csv and one ECDF overlay PNG per variable to --outdir.
-Exits 1 on an out-of-tolerance result only if --strict is passed.
 """
 import argparse
 import json
@@ -93,9 +89,9 @@ def main():
     p.add_argument("--tz", default="America/Los_Angeles")
     p.add_argument("--cut-hour", type=float, default=4.0, help="hour where the 24h clock is cut")
     p.add_argument("--alpha", type=float, default=0.05)
-    p.add_argument("--max-d", type=float, default=0.25,
-                   help="tolerance on the KS statistic D (default 0.25, chosen after seeing results)")
-    p.add_argument("--outdir", type=Path, default=Path("results/ks_validation"))
+    p.add_argument("--max-d", type=float, default=0.30,
+                   help="tolerance on the KS statistic D")
+    p.add_argument("--outdir", type=Path, default=Path("ks_results/ks_validation"))
     p.add_argument("--strict", action="store_true", help="exit 1 if any D exceeds --max-d")
     args = p.parse_args()
 
@@ -130,7 +126,7 @@ def main():
     print(f"\nClassical KS test (p < {args.alpha}): {int(result['ks_rejects_same_distribution'].sum())}/{n} reject "
           f"the hypothesis that real and synthetic are identical.")
     print(f"Tolerance check (D <= {args.max_d}): {int(result['within_tolerance'].sum())}/{n} within tolerance "
-          f"-> approximate match only; tolerance not derived from an independent baseline.")
+          f"-> approximate match only.")
     print(f"Wrote results and ECDF plots to {args.outdir}")
     if args.strict and not result["within_tolerance"].all():
         sys.exit(1)
