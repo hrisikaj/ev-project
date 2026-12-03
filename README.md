@@ -86,7 +86,7 @@ Validate the synthetic workload against real ACN-Data (two-sample KS on arrival 
 python3 data_cleansing/ks.py \
   --real data/acn_2018.json --synthetic data/acn_synthetic.csv --max-d 0.30
 ```
-Writes `results/ks_validation/ks_validation.csv` and ECDF plots. Requires `scipy`, `pandas` and `matplotlib` (add them to `requirements.txt`). Pass additional real-year files after `--real` to cover the full date range.
+Writes `results/ks_validation/ks_validation.csv` and ECDF plots.
 
 Start the three API servers with static lending disabled, one command in each terminal:
 ```bash
@@ -123,6 +123,49 @@ python3 ev_metrics/convert_outcomes.py \
 The converter writes `outcomes.csv` and `ports.csv` to `ev_metrics/real_data`. Open `ev_metrics/ev_metrics.ipynb` in VS Code and select **Run All**; keep `USE_REAL_DATA = True`.
 
 Use unique `--output` paths for additional runs so they don't overwrite prior outcomes. The scenario runner currently writes every run to the same default `results/outcomes.csv`, so use the load-generator commands above when collecting multiple files for ev-metrics.
+
+### Reproducing the Phase 3 evaluation results
+
+These are the exact runs behind the results in the report and slides. There are two experiments, each with four runs (static and dynamic, normal and City 2 crash):
+
+| Experiment | Requests | Home cities | Results |
+|---|---|---|---|
+| 1, skewed demand | 3,000 | all in city1 (load generator before the multi-city update) | `old_3000/results/`, `old_3000/results_real/` |
+| 2, distributed demand | 10,000 | 60% city1, 25% city2, 15% city3 | `results/`, `ev_metrics/results_real/` |
+
+**Reset between every run.** Dynamic escrow moves ports between cities, and a borrowed port stays in the borrower's database after a run. Clearing only `reservations` and `requests` is not enough: the next run would start with ports already moved (our first dynamic crash run showed 622 instead of 422 because of this). Undo the lending in every city before each run:
+```bash
+reset_db() {
+  for c in 1 2 3; do
+    cockroach sql --insecure --host=localhost:$((26257 + c)) -d city$c -e "DELETE FROM reservations; DELETE FROM requests; DELETE FROM ports WHERE home_city <> 'city$c'; DELETE FROM lots WHERE city <> 'city$c'; UPDATE ports SET booking_city = home_city;"
+  done
+}
+```
+
+**Crash scenario.** Stop City 2's database before the run and pass `--during-fault`, then restart it afterwards:
+```bash
+pkill -f "store=proj-city2"; sleep 3
+python3 scripts/load_generator.py --csv data/acn_synthetic.csv --send \
+  --method static --scenario crash --during-fault --output results/static_crash.csv
+./scripts/start_cockroach.sh
+```
+The servers keep running, so any booking, redirect or loan that needs City 2's database fails. (The failure injector's crash also wipes the store, which we did not want here, so we stopped the node directly.)
+
+**Experiment 2 as one batch job (Sol).** `scripts/run_10k.sh` runs all four runs and the metrics in order: start the databases, reset, start the servers with `LENDING=off`, static normal, reset, crash City 2, static crash, restart City 2, reset, restart the servers with `LENDING=on`, dynamic normal, reset, crash City 2, dynamic crash, then convert and run the notebook. Running it as a batch job means a dropped browser connection does not stop it. From the project root, after generating the workload and seeding the ports:
+```bash
+python3 scripts/workload_generator.py --count 10000 --seed 42
+sbatch scripts/run_10k.sh          # about 45 minutes; log in ev10k_<jobid>.log
+tail -40 ev10k_<jobid>.log         # summary table and ALL DONE at the end
+```
+Edit the `PATH` line at the top of the script to point at your own Python environment and `cockroach` binary.
+
+**Metrics.** Name each outcome file `<method>_<scenario>.csv` so the converter can read the labels from the file name, then:
+```bash
+python3 ev_metrics/convert_outcomes.py "results/*.csv"
+jupyter nbconvert --to notebook --execute --inplace ev_metrics/ev_metrics.ipynb
+cat ev_metrics/results_real/summary.txt
+```
+Notes on reading the numbers: the server books every request from the current time for 60 minutes, so ports fill within the first minutes of a run and later requests are rejected (low acceptance rates are expected). The notebook counts a crashed city's ports as free when computing SRR, so SRR in the crash runs is overstated; the report quotes SRR from the normal runs and explains the crash values.
 
 ### Failure Injector
 The failure injector simulates failures in individual city servers during load testing.
